@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SGP Live Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,300;0,400;0,600;0,700;0,900;1,400&family=Barlow:wght@300;400;500&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0a0b; --surface: #111114; --card: #16161a; --border: #2a2a30;
+      --accent: #d4f000; --accent2: #f0c000; --red: #ff3b30; --green: #30d158;
+      --muted: #5a5a68; --text: #e8e8f0; --text2: #9898a8;
+      --font-head: 'Barlow Condensed', sans-serif;
+      --font-body: 'Barlow', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: var(--font-body); font-size: 15px; min-height: 100vh; overflow-x: hidden; }
+    body::before { content: ''; position: fixed; inset: 0; background-image: linear-gradient(rgba(212,240,0,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(212,240,0,.03) 1px,transparent 1px); background-size: 40px 40px; pointer-events: none; z-index: 0; }
+    .wrap { position: relative; z-index: 1; max-width: 960px; margin: 0 auto; padding: 0 24px 60px; }
+    header { display: flex; align-items: center; justify-content: space-between; padding: 28px 0 24px; border-bottom: 1px solid var(--border); margin-bottom: 32px; }
+    .logo { display: flex; align-items: baseline; gap: 10px; }
+    .logo-sgp { font-family: var(--font-head); font-weight: 900; font-size: 32px; letter-spacing: -.5px; color: var(--accent); line-height: 1; }
+    .logo-sub { font-family: var(--font-head); font-weight: 400; font-size: 14px; letter-spacing: 3px; text-transform: uppercase; color: var(--muted); }
+    .header-right { display: flex; align-items: center; gap: 12px; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .3s; }
+    .status-dot.checking { background: var(--accent2); animation: pulse-y 1s infinite; }
+    .status-dot.live     { background: var(--red); animation: pulse-r 1s infinite; }
+    .status-dot.ok       { background: var(--green); }
+    @keyframes pulse-y { 0%,100%{box-shadow:0 0 0 0 rgba(240,192,0,.6)} 50%{box-shadow:0 0 0 6px rgba(240,192,0,0)} }
+    @keyframes pulse-r { 0%,100%{box-shadow:0 0 0 0 rgba(255,59,48,.7)} 50%{box-shadow:0 0 0 8px rgba(255,59,48,0)} }
+    .status-label { font-family: var(--font-mono); font-size: 11px; color: var(--text2); letter-spacing: .5px; }
+    .proxy-badge { display: none; font-family: var(--font-mono); font-size: 10px; background: rgba(240,192,0,.12); color: var(--accent2); border: 1px solid rgba(240,192,0,.3); padding: 3px 8px; border-radius: 4px; letter-spacing: .5px; }
+    .proxy-badge.on { display: inline; }
+
+    /* CORS WARNING */
+    .cors-warn { display: none; align-items: flex-start; gap: 12px; background: linear-gradient(135deg,rgba(240,192,0,.1),rgba(240,192,0,.03)); border: 1px solid rgba(240,192,0,.35); border-radius: 12px; padding: 16px 20px; margin-bottom: 20px; }
+    .cors-warn.on { display: flex; }
+    .cors-warn-title { font-family: var(--font-head); font-weight: 700; font-size: 15px; color: var(--accent2); margin-bottom: 4px; }
+    .cors-warn-text { font-size: 13px; color: var(--text2); line-height: 1.5; }
+    .cors-warn-text code { font-family: var(--font-mono); font-size: 11px; background: rgba(240,192,0,.1); padding: 1px 5px; border-radius: 3px; color: var(--accent2); }
+
+    /* LIVE BANNER */
+    .live-banner { display: none; align-items: center; gap: 14px; background: linear-gradient(135deg,rgba(255,59,48,.15),rgba(255,59,48,.05)); border: 1px solid rgba(255,59,48,.5); border-radius: 12px; padding: 18px 24px; margin-bottom: 20px; animation: slide-in .4s ease; }
+    .live-banner.on { display: flex; }
+    @keyframes slide-in { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
+    .live-badge { font-family: var(--font-head); font-weight: 900; font-size: 13px; letter-spacing: 2px; background: var(--red); color: #fff; padding: 4px 10px; border-radius: 4px; animation: pulse-b 1.5s infinite; flex-shrink: 0; }
+    @keyframes pulse-b { 0%,100%{opacity:1} 50%{opacity:.7} }
+    .live-banner-text { flex: 1; }
+    .live-banner-title { font-family: var(--font-head); font-weight: 700; font-size: 17px; color: var(--text); margin-bottom: 2px; }
+    .live-banner-url { font-family: var(--font-mono); font-size: 12px; color: var(--accent2); word-break: break-all; }
+    .btn-watch { background: var(--red); color: #fff; font-family: var(--font-head); font-weight: 700; font-size: 14px; letter-spacing: 1px; padding: 10px 20px; border-radius: 8px; border: none; cursor: pointer; text-decoration: none; display: inline-block; transition: background .15s; white-space: nowrap; flex-shrink: 0; }
+    .btn-watch:hover { background: #ff5547; }
+
+    /* CONFIG */
+    .config-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px; margin-bottom: 20px; }
+    .config-title { font-family: var(--font-head); font-size: 13px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--text2); margin-bottom: 18px; }
+    .config-grid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
+    @media(max-width:640px){.config-grid{grid-template-columns:1fr}}
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-family: var(--font-mono); font-size: 11px; color: var(--muted); letter-spacing: .5px; }
+    .field select, .field input { background: var(--card); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: var(--font-body); font-size: 14px; padding: 10px 12px; outline: none; transition: border-color .2s; width: 100%; appearance: none; -webkit-appearance: none; }
+    .field select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%235a5a68' fill='none' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 34px; }
+    .field select:focus, .field input:focus { border-color: var(--accent); }
+    .field select option { background: var(--card); }
+    .btn { font-family: var(--font-head); font-weight: 700; font-size: 14px; letter-spacing: 1.5px; text-transform: uppercase; border: none; border-radius: 8px; padding: 11px 22px; cursor: pointer; transition: all .15s; white-space: nowrap; }
+    .btn-primary { background: var(--accent); color: #0a0a0b; }
+    .btn-primary:hover { background: #e8ff00; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(212,240,0,.3); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; transform: none; box-shadow: none; }
+    .btn-ghost { background: transparent; color: var(--text2); border: 1px solid var(--border); }
+    .btn-ghost:hover { border-color: var(--text2); color: var(--text); }
+    .progress-bar-wrap { height: 3px; background: var(--border); border-radius: 2px; margin-top: 14px; overflow: hidden; }
+    .progress-bar { height: 100%; background: var(--accent); border-radius: 2px; width: 0%; transition: width .5s linear; }
+
+    /* GRID */
+    .main-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+    @media(max-width:640px){.main-grid{grid-template-columns:1fr}}
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px 22px; transition: border-color .2s; }
+    .card:hover { border-color: #3a3a44; }
+    .card.full { grid-column: 1 / -1; }
+    .card.accent-border { border-color: var(--accent); }
+    .card-label { font-family: var(--font-head); font-size: 11px; font-weight: 600; letter-spacing: 2.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+    .card-value { font-family: var(--font-head); font-size: 22px; font-weight: 700; color: var(--text); line-height: 1.2; }
+    .card-value.mono { font-family: var(--font-mono); font-size: 14px; font-weight: 400; word-break: break-all; }
+    .round-name { font-family: var(--font-head); font-size: 18px; font-weight: 700; color: var(--text); margin-top: 4px; }
+    .round-date { font-family: var(--font-mono); font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .interval-val { font-family: var(--font-mono); font-size: 24px; font-weight: 600; color: var(--accent); }
+    .interval-sub { font-size: 12px; color: var(--muted); margin-top: 2px; font-family: var(--font-mono); }
+    .checks-val { font-family: var(--font-head); font-size: 36px; font-weight: 900; color: var(--text); }
+
+    /* COUNTDOWN */
+    .cd-block { display: flex; gap: 12px; margin-top: 10px; }
+    .cd-unit { display: flex; flex-direction: column; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; min-width: 64px; }
+    .cd-num { font-family: var(--font-head); font-weight: 900; font-size: 28px; line-height: 1; color: var(--accent); }
+    .cd-lbl { font-family: var(--font-mono); font-size: 10px; color: var(--muted); margin-top: 2px; letter-spacing: 1px; }
+
+    /* LOG */
+    .log-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .log-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--border); }
+    .log-title { font-family: var(--font-head); font-size: 12px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: var(--muted); }
+    .log-entries { max-height: 260px; overflow-y: auto; padding: 12px 0; }
+    .log-entries::-webkit-scrollbar { width: 4px; }
+    .log-entries::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    .log-entry { display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; gap: 12px; padding: 7px 20px; transition: background .15s; }
+    .log-entry:hover { background: rgba(255,255,255,.02); }
+    .log-time { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+    .log-tag { font-family: var(--font-mono); font-size: 10px; font-weight: 600; letter-spacing: 1px; padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
+    .log-tag.info  { background: rgba(152,152,168,.15); color: var(--text2); }
+    .log-tag.ok    { background: rgba(48,209,88,.15); color: var(--green); }
+    .log-tag.warn  { background: rgba(240,192,0,.15); color: var(--accent2); }
+    .log-tag.error { background: rgba(255,59,48,.15); color: var(--red); }
+    .log-tag.live  { background: rgba(255,59,48,.2); color: var(--red); animation: pulse-b 1.5s infinite; }
+    .log-msg { font-size: 13px; color: var(--text2); word-break: break-word; }
+    .log-msg a { color: var(--accent2); text-decoration: none; }
+    .log-msg a:hover { text-decoration: underline; }
+    .empty-log { text-align: center; padding: 30px; color: var(--muted); font-family: var(--font-mono); font-size: 12px; }
+
+    .footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .footer p { font-size: 12px; color: var(--muted); }
+    .footer a { color: var(--text2); text-decoration: none; }
+    .footer a:hover { color: var(--text); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo">
+      <span class="logo-sgp">SGP</span>
+      <span class="logo-sub">Live Monitor</span>
+    </div>
+    <div class="header-right">
+      <span class="proxy-badge" id="proxyBadge">PROXY MODE</span>
+      <div class="status-dot" id="statusDot"></div>
+      <span class="status-label" id="statusLabel">IDLE</span>
+    </div>
+  </header>
+
+  <div class="cors-warn" id="corsWarn">
+    <div style="font-size:18px;flex-shrink:0;margin-top:1px">⚠️</div>
+    <div>
+      <div class="cors-warn-title">Режим CORS-проксі активовано</div>
+      <div class="cors-warn-text">
+        Eventrack API не підтримує cross-origin запити з цього домену,
+        тому запити перенаправляються через <code>corsproxy.io</code>.
+        Для роботи без проксі відкрийте файл локально у браузері
+        або розгорніть власний проксі на Cloudflare Workers.
+      </div>
+    </div>
+  </div>
+
+  <div class="live-banner" id="liveBanner">
+    <span class="live-badge">● LIVE</span>
+    <div class="live-banner-text">
+      <div class="live-banner-title" id="liveBannerTitle">Трансляція активна!</div>
+      <div class="live-banner-url" id="liveBannerUrl"></div>
+    </div>
+    <a class="btn-watch" id="liveBannerLink" href="#" target="_blank" rel="noopener">ДИВИТИСЬ →</a>
+  </div>
+
+  <div class="config-panel">
+    <div class="config-title">Конфігурація агента</div>
+    <div class="config-grid">
+      <div class="field">
+        <label>Раунд (сезон 2026)</label>
+        <select id="roundSelect"><option value="">Завантаження…</option></select>
+      </div>
+      <div class="field">
+        <label>Інтервал перевірки</label>
+        <select id="intervalSelect">
+          <option value="30">Кожні 30 секунд (тест)</option>
+          <option value="60">Кожну хвилину</option>
+          <option value="120" selected>Кожні 2 хвилини</option>
+          <option value="300">Кожні 5 хвилин</option>
+          <option value="600">Кожні 10 хвилин</option>
+          <option value="1800">Кожні 30 хвилин</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" id="startBtn" onclick="toggleAgent()">▶ СТАРТ</button>
+    </div>
+    <div class="progress-bar-wrap"><div class="progress-bar" id="progressBar"></div></div>
+  </div>
+
+  <div class="main-grid">
+    <div class="card" id="roundCard">
+      <div class="card-label">Відстежуваний раунд</div>
+      <div class="round-name" id="roundName">—</div>
+      <div class="round-date" id="roundDate"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Наступна перевірка через</div>
+      <div class="cd-block">
+        <div class="cd-unit"><div class="cd-num" id="cdH">—</div><div class="cd-lbl">ГОД</div></div>
+        <div class="cd-unit"><div class="cd-num" id="cdM">—</div><div class="cd-lbl">ХВ</div></div>
+        <div class="cd-unit"><div class="cd-num" id="cdS">—</div><div class="cd-lbl">СЕК</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-label">Інтервал опитування</div>
+      <div class="interval-val" id="intervalVal">—</div>
+      <div class="interval-sub" id="intervalSub"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Перевірок виконано</div>
+      <div class="checks-val" id="checksCount">0</div>
+    </div>
+    <div class="card full">
+      <div class="card-label">Поточний статус liveStreamingUrl</div>
+      <div class="card-value mono" id="liveUrlDisplay" style="color:var(--muted)">Ще не перевірялось</div>
+    </div>
+  </div>
+
+  <div class="log-wrap">
+    <div class="log-header">
+      <span class="log-title">Лог агента</span>
+      <button class="btn btn-ghost" style="padding:6px 14px;font-size:12px" onclick="clearLog()">Очистити</button>
+    </div>
+    <div class="log-entries" id="logEntries">
+      <div class="empty-log">Запустіть агент для початку моніторингу</div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <p>Дані: <a href="https://eventrack.io" target="_blank">eventrack.io</a> · <a href="https://fimspeedway.com" target="_blank">fimspeedway.com</a> · SGP 2026</p>
+    <p id="lastCheckTime"></p>
+  </div>
+</div>
+
+<script>
+// ── CONFIG ──────────────────────────────────────────────
+const TOKEN     = 'd0c3edf6a128c3b2311fd5fe1f0a10fd951b51d1be88f03c861865fa24d789fd';
+const ET        = 'https://eventrack.io';
+const FIM       = 'https://fimspeedway.com';
+const PROXY     = 'https://corsproxy.io/?';
+const SEASON    = 67; // 2026
+
+// ── STATE ───────────────────────────────────────────────
+let running = false, checkTimer = null, cdTimer = null;
+let count = 0, round = null, proxyMode = false, notifiedUrl = null;
+
+// ── CORS DETECTION ──────────────────────────────────────
+async function detectCors() {
+  try {
+    const r = await fetch(`${ET}/api/sgp/rounds/547`, {
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      signal: AbortSignal.timeout(4000)
+    });
+    if (r.ok) { proxyMode = false; addLog('ok','Пряме з\'єднання з Eventrack API ✓'); return; }
+  } catch {}
+
+  // Try proxy
+  try {
+    const r = await fetch(PROXY + encodeURIComponent(`${ET}/api/sgp/rounds/547`), {
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      signal: AbortSignal.timeout(7000)
+    });
+    if (r.ok) {
+      proxyMode = true;
+      document.getElementById('corsWarn').classList.add('on');
+      document.getElementById('proxyBadge').classList.add('on');
+      addLog('warn', 'CORS-обмеження — увімкнено режим проксі (corsproxy.io)');
+      return;
+    }
+  } catch {}
+
+  addLog('error', 'Не вдалось підключитись до API. Перевірте мережу або запустіть файл локально.');
+}
+
+// ── FETCH WITH PROXY FALLBACK ────────────────────────────
+async function apiFetch(path) {
+  const url = ET + path;
+  const headers = { Authorization: `Bearer ${TOKEN}` };
+  if (!proxyMode) {
+    try {
+      const r = await fetch(url, { headers });
+      if (r.ok) return r;
+    } catch {}
+    // fallback to proxy
+  }
+  return fetch(PROXY + encodeURIComponent(url), { headers });
+}
+
+// ── LOAD ROUNDS ──────────────────────────────────────────
+async function loadRounds() {
+  const sel = document.getElementById('roundSelect');
+  let rounds = [];
+
+  // Try eventrack direct
+  try {
+    const r = await fetch(`${ET}/api/sgp/seasons/${SEASON}/rounds`, {
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      signal: AbortSignal.timeout(4000)
+    });
+    if (r.ok) rounds = (await r.json()).data || [];
+  } catch {}
+
+  // Fallback: fimspeedway.com /api/results (no auth, always CORS-friendly from any origin)
+  if (!rounds.length) {
+    try {
+      const r = await fetch(`${FIM}/api/results`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ championshipId: 3, seasonId: SEASON })
+      });
+      rounds = (await r.json()).rounds || [];
+      addLog('info', 'Список раундів завантажено через fimspeedway.com');
+    } catch(e) {
+      sel.innerHTML = '<option value="">Помилка завантаження</option>';
+      addLog('error', 'Не вдалось завантажити раунди: ' + e.message);
+      return;
+    }
+  }
+
+  // Filter: only main SGP rounds
+  const filtered = rounds.filter(rd => {
+    const t = (rd.title || '').toLowerCase();
+    return !['sgp2','sgp3','sgp4','sgp academy','academy','world cup semi','son','swc'].some(x => t.includes(x));
+  });
+  const list = filtered.length ? filtered : rounds;
+
+  sel.innerHTML = list.map(rd => {
+    const dt = (rd.startsAt || '').substring(0, 10);
+    const id = rd.id;
+    const title = esc(rd.title || '');
+    const date = esc(rd.startsAt || '');
+    return `<option value="${id}" data-title="${title}" data-date="${date}">${dt} · ${title}</option>`;
+  }).join('');
+
+  updateRoundDisplay();
+  addLog('info', `Завантажено ${list.length} раундів сезону 2026`);
+}
+
+document.getElementById('roundSelect').addEventListener('change', updateRoundDisplay);
+
+function updateRoundDisplay() {
+  const sel = document.getElementById('roundSelect');
+  const opt = sel.options[sel.selectedIndex];
+  if (!opt?.value) return;
+  document.getElementById('roundName').textContent = opt.dataset.title || opt.text;
+  const dt = opt.dataset.date ? new Date(opt.dataset.date.replace(' ', 'T')) : null;
+  document.getElementById('roundDate').textContent = dt
+    ? dt.toLocaleString('uk-UA', { day:'2-digit', month:'long', year:'numeric', hour:'2-digit', minute:'2-digit' })
+    : '';
+  round = { id: opt.value, title: opt.dataset.title };
+}
+
+// ── AGENT CONTROL ─────────────────────────────────────────
+function toggleAgent() { running ? stopAgent() : startAgent(); }
+
+async function startAgent() {
+  const sel = document.getElementById('roundSelect');
+  if (!sel.value) { addLog('warn', 'Оберіть раунд перед запуском'); return; }
+
+  const btn = document.getElementById('startBtn');
+  btn.disabled = true; btn.textContent = '⏳ З\'ЄДНАННЯ…';
+
+  await detectCors();
+
+  running = true;
+  round = { id: sel.value, title: sel.options[sel.selectedIndex].dataset.title };
+
+  btn.disabled = false; btn.textContent = '■ СТОП'; btn.style.background = 'var(--red)';
+  setStatus('checking', 'RUNNING');
+
+  const ivSec = +document.getElementById('intervalSelect').value;
+  document.getElementById('intervalVal').textContent = fmtInterval(ivSec);
+  document.getElementById('intervalSub').textContent = 'поточний інтервал';
+
+  addLog('info', `Агент запущено · Раунд: ${round.title}`);
+  addLog('info', `Інтервал: ${fmtInterval(ivSec)} · Режим: ${proxyMode ? 'PROXY' : 'DIRECT'}`);
+
+  runCheck();
+  checkTimer = setInterval(runCheck, ivSec * 1000);
+}
+
+function stopAgent() {
+  running = false;
+  clearInterval(checkTimer); clearInterval(cdTimer);
+  checkTimer = cdTimer = null;
+  const btn = document.getElementById('startBtn');
+  btn.textContent = '▶ СТАРТ'; btn.style.background = '';
+  setStatus('ok', 'STOPPED');
+  resetCd();
+  document.getElementById('progressBar').style.width = '0%';
+  addLog('info', 'Агент зупинено');
+}
+
+// ── MAIN CHECK ────────────────────────────────────────────
+async function runCheck() {
+  if (!running) return;
+  setStatus('checking', 'CHECKING');
+  addLog('info', `Перевірка раунду #${round.id}…`);
+
+  try {
+    const r = await apiFetch(`/api/sgp/rounds/${round.id}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const rd = (await r.json()).data;
+
+    count++;
+    document.getElementById('checksCount').textContent = count;
+    document.getElementById('lastCheckTime').textContent =
+      'Остання перевірка: ' + new Date().toLocaleTimeString('uk-UA');
+
+    const liveUrl  = rd.liveStreamingUrl;
+    const timingUrl = rd.liveTimingUrl;
+    const liveStart = rd.liveStartDatetime;
+    const liveEnd   = rd.liveEndDatetime;
+
+    // URL display
+    const urlEl = document.getElementById('liveUrlDisplay');
+    if (liveUrl) {
+      urlEl.style.color = 'var(--green)';
+      urlEl.innerHTML = `<a href="${esc(liveUrl)}" target="_blank" rel="noopener">${esc(liveUrl)}</a>`;
+    } else {
+      urlEl.style.color = 'var(--muted)';
+      urlEl.textContent = 'null — трансляція не активна';
+    }
+
+    if (liveUrl) {
+      showLiveBanner(rd.title || round.title, liveUrl);
+      addLog('live', `🔴 liveStreamingUrl: <a href="${esc(liveUrl)}" target="_blank">${esc(liveUrl)}</a>`);
+      setStatus('live', 'LIVE!');
+    } else if (timingUrl) {
+      addLog('warn', `⚡ liveTimingUrl: <a href="${esc(timingUrl)}" target="_blank">${esc(timingUrl)}</a>`);
+      setStatus('ok', 'TIMING'); hideLiveBanner();
+    } else {
+      addLog('ok', 'liveStreamingUrl = null');
+      setStatus('ok', 'RUNNING'); hideLiveBanner();
+    }
+
+    // Time window info
+    if (liveStart) {
+      const now = Date.now();
+      const start = new Date(liveStart.replace(' ','T')).getTime();
+      const end   = liveEnd ? new Date(liveEnd.replace(' ','T')).getTime() : null;
+      if (now < start) {
+        const diff = Math.round((start - now) / 60000);
+        const h = Math.floor(diff/60), m = diff%60;
+        addLog('info', `Live-вікно через ${h>0?h+' год ':''} ${m} хв (${liveStart})`);
+      } else if (end && now > end) {
+        addLog('info', `Live-вікно завершилось (${liveEnd})`);
+      } else {
+        addLog('info', `Live-вікно АКТИВНЕ: ${liveStart} → ${liveEnd||'?'}`);
+      }
+    }
+
+  } catch(e) {
+    addLog('error', 'Помилка: ' + e.message);
+    setStatus('ok', 'ERROR');
+  }
+
+  if (running) {
+    const ivMs = +document.getElementById('intervalSelect').value * 1000;
+    startCd(ivMs);
+  }
+}
+
+// ── COUNTDOWN ─────────────────────────────────────────────
+function startCd(totalMs) {
+  clearInterval(cdTimer);
+  const end = Date.now() + totalMs;
+  function tick() {
+    const rem = Math.max(0, end - Date.now());
+    const h = Math.floor(rem / 3600000);
+    const m = Math.floor((rem % 3600000) / 60000);
+    const s = Math.floor((rem % 60000) / 1000);
+    document.getElementById('cdH').textContent = String(h).padStart(2,'0');
+    document.getElementById('cdM').textContent = String(m).padStart(2,'0');
+    document.getElementById('cdS').textContent = String(s).padStart(2,'0');
+    document.getElementById('progressBar').style.width = ((totalMs - rem) / totalMs * 100) + '%';
+  }
+  tick();
+  cdTimer = setInterval(tick, 500);
+}
+function resetCd() { ['cdH','cdM','cdS'].forEach(id => document.getElementById(id).textContent = '—'); }
+
+// ── LIVE BANNER ───────────────────────────────────────────
+function showLiveBanner(title, url) {
+  document.getElementById('liveBannerTitle').textContent = title + ' — трансляція активна!';
+  document.getElementById('liveBannerUrl').textContent = url;
+  document.getElementById('liveBannerLink').href = url;
+  document.getElementById('liveBanner').classList.add('on');
+  document.getElementById('roundCard').classList.add('accent-border');
+  if (notifiedUrl !== url) {
+    notifiedUrl = url;
+    if ('Notification' in window) {
+      if (Notification.permission === 'granted') {
+        new Notification('🔴 SGP LIVE!', { body: title + '\n' + url, icon: `${FIM}/favicon.ico` });
+      } else if (Notification.permission !== 'denied') {
+        Notification.requestPermission().then(p => {
+          if (p === 'granted') new Notification('🔴 SGP LIVE!', { body: title+'\n'+url, icon:`${FIM}/favicon.ico` });
+        });
+      }
+    }
+  }
+}
+function hideLiveBanner() {
+  document.getElementById('liveBanner').classList.remove('on');
+  document.getElementById('roundCard').classList.remove('accent-border');
+  notifiedUrl = null;
+}
+
+// ── UTILS ─────────────────────────────────────────────────
+function setStatus(type, label) {
+  document.getElementById('statusDot').className = 'status-dot ' + type;
+  document.getElementById('statusLabel').textContent = label;
+}
+function addLog(type, msg) {
+  const el = document.getElementById('logEntries');
+  el.querySelector('.empty-log')?.remove();
+  const time = new Date().toLocaleTimeString('uk-UA', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const labels = {info:'INFO',ok:'OK',warn:'WARN',error:'ERR',live:'LIVE'};
+  const row = document.createElement('div');
+  row.className = 'log-entry';
+  row.innerHTML = `<span class="log-time">${time}</span><span class="log-tag ${type}">${labels[type]||type}</span><span class="log-msg">${msg}</span>`;
+  el.insertBefore(row, el.firstChild);
+  while (el.children.length > 150) el.removeChild(el.lastChild);
+}
+function clearLog() { document.getElementById('logEntries').innerHTML = '<div class="empty-log">Лог очищено</div>'; }
+function fmtInterval(s) { return s<60 ? s+' сек' : s<3600 ? (s/60)+' хв' : (s/3600)+' год'; }
+function esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// ── BOOT ──────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  setStatus('', 'IDLE');
+  addLog('info', 'Агент ініціалізовано. Завантажую список раундів…');
+  loadRounds();
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+});
+</script>
+</body>
+</html>
